@@ -1,7 +1,7 @@
 {
   "name": "ermita-apresentacao",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Apresentação de Equipe: início de turno da equipe em texto para copiar e mandar no WhatsApp.",
   "type": "module",
   "scripts": {
