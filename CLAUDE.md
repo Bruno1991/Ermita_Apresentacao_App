@@ -38,10 +38,12 @@ pnpm municipios <pasta>               # regenera src/municipios-dados.ts dos CSV
 - **Dados da Folha** (só no hub, `kit-campo/turno`): equipe sempre; horário, viatura (FROTA), bodycams e nomes dos
   eletricistas (que decidem Solo/Dupla) só com a Folha 1.4.33 em diante (`cabecalho`, opcional no contrato). Cada campo
   guarda em `daFolha` o que veio dela: só recebe valor novo se estiver vazio ou ainda igual ao que veio (o digitado à mão fica).
-- Eletricistas e PDA: uma lista só (`escolhaComOutro` em `src/tela.ts`) com os cadastrados (nos eletricistas, também os nomes
-  da Folha) e "Outro (digitar)" no fim, que abre o campo de texto; valor que não está na lista volta com "Outro" e o campo aberto.
-  Cada um tem cadastro próprio com telefone (`eletricistas` e `pdas` no estado; a Folha não guarda telefone): escolher da
-  lista preenche o telefone, e o de quem saiu não fica para o próximo.
+- Eletricistas: uma lista só (`escolhaComOutro` em `src/tela.ts`) com os nomes da Folha e "Outro (digitar)" no fim, que
+  abre o campo de texto; valor que não está na lista volta com "Outro" e o campo aberto. Sem tela de cadastro (pedido do
+  dono): os dados vêm da Folha ou são digitados. O telefone digitado fica lembrado por nome (`eletricistas` no estado, os
+  30 mais recentes, `lembrarTelefone`; a Folha não guarda telefone) e volta quando o nome volta. O PDA é sempre digitado.
+- Exemplos nos campos são genéricos (`XXXXXXX`, `Cidade-UF`, `XXX/XXXX`), nunca dados reais. No texto, o nome do
+  eletricista vai na linha de baixo do rótulo.
 - Checklists só vão no texto marcados, e abrem desmarcados em outro dia (`checklistsEm`). Obrigatórios: horário, equipe e
   os eletricistas (o 2 só na dupla); linha de campo vazio não sai no texto.
 - Compartilhar no APK usa `compartilharTexto` da ponte (lista do Android, hub 1.0.7+); num hub antigo cai no link `wa.me`,

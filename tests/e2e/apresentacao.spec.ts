@@ -21,9 +21,9 @@ async function preencher(page: Page): Promise<void> {
 test('fora do hub: preenche, marca checklist e o texto sai como o modelo; tudo fica gravado', async ({ page }) => {
   await page.goto('/');
   await preencher(page);
-  await expect(page.locator('#pda-nome')).toBeHidden(); // o campo só abre com "Outro"
-  await page.locator('#pda-lista').selectOption({ label: 'Outro (digitar)' });
-  await page.locator('#pda-nome').fill('23537');
+  await expect(page.locator('#localidade')).toHaveAttribute('placeholder', 'Cidade-UF'); // exemplo sem dado real
+  await expect(page.locator('#frota')).toHaveAttribute('placeholder', 'XXX/XXXX');
+  await page.locator('#pda').fill('23537');
   await page.locator('#pda-telefone').fill('69999990000');
   await page.locator('#pda-telefone').blur();
   await expect(page.locator('#pda-telefone')).toHaveValue('(69) 9 9999-0000');
@@ -47,7 +47,7 @@ test('fora do hub: preenche, marca checklist e o texto sai como o modelo; tudo f
   await expect(page.locator('#eletricista2-lista')).toBeHidden(); // solo
   await expect(page.locator('#eletricista1-lista')).toHaveValue(/outro/); // digitado à mão: volta com "Outro" e o campo aberto
   await expect(page.locator('#eletricista1-nome')).toHaveValue('JOAO SILVA');
-  await expect(page.locator('#pda-nome')).toHaveValue('23537');
+  await expect(page.locator('#pda')).toHaveValue('23537');
   await expect(page.locator('#check-checklistVeicular')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#apresentacao-texto')).toContainText('Bom dia!');
 });
@@ -69,7 +69,7 @@ test('Compartilhar no APK manda o texto pela lista de compartilhamento do Androi
   await preencher(page);
   await page.locator('#btn-compartilhar').click();
   const envio = (await chamadas(page)).find((c) => c[0] === 'compartilharTexto');
-  expect(envio?.[1]).toContain('👷🏼‍♂️ Eletricista 1: JOAO SILVA');
+  expect(envio?.[1]).toContain('👷🏼‍♂️ Eletricista 1:\nJOAO SILVA');
 });
 
 test('num hub antigo (sem o método na ponte), Compartilhar cai no link do WhatsApp', async ({ page }) => {
@@ -80,39 +80,23 @@ test('num hub antigo (sem o método na ponte), Compartilhar cai no link do Whats
   await page.locator('#btn-compartilhar').click();
   const envio = (await chamadas(page)).find((c) => c[0] === 'abrirWhatsApp');
   expect(envio?.[1]).toMatch(/^https:\/\/wa\.me\/\?text=\S+$/);
-  expect(new URL(envio![1] as string).searchParams.get('text')).toContain('👷🏼‍♂️ Eletricista 1: JOAO SILVA');
+  expect(new URL(envio![1] as string).searchParams.get('text')).toContain('👷🏼‍♂️ Eletricista 1:\nJOAO SILVA');
 });
 
-test('cadastro: o eletricista escolhido na lista traz o telefone; trocar por Outro não leva o telefone dele', async ({ page }) => {
+test('o telefone digitado para um eletricista volta quando o nome volta; o de outro não fica', async ({ page }) => {
   await page.goto('/');
-  await page.locator('#btn-cadastro').click();
-  await page.locator('#cadastro-nome').fill('Maria Lima');
-  await page.locator('#cadastro-telefone').fill('69988887777');
-  await page.locator('#btn-cadastro-adicionar').click();
-  await expect(page.getByTestId('cadastro-itens')).toContainText('MARIA LIMA');
-  await page.getByRole('dialog').getByRole('button', { name: 'Fechar', exact: true }).click();
-  await page.locator('#eletricista1-lista').selectOption('MARIA LIMA');
-  await expect(page.locator('#eletricista1-nome')).toBeHidden();
-  await expect(page.locator('#eletricista1-telefone')).toHaveValue('(69) 9 8888-7777');
-  await expect(page.locator('#apresentacao-texto')).toContainText('👷🏼‍♂️ Eletricista 1: MARIA LIMA');
   await page.locator('#eletricista1-lista').selectOption({ label: 'Outro (digitar)' });
-  await expect(page.locator('#eletricista1-nome')).toBeFocused();
-  await expect(page.locator('#eletricista1-nome')).toHaveValue('');
+  await page.locator('#eletricista1-nome').fill('MARIA LIMA');
+  await page.locator('#eletricista1-telefone').fill('69988887777');
+  await page.locator('#eletricista1-telefone').blur();
+  await expect(page.locator('#apresentacao-texto')).toContainText('👷🏼‍♂️ Eletricista 1:\nMARIA LIMA\n📱 Telefone: (69) 9 8888-7777');
+  await page.locator('#eletricista1-nome').fill('JOSE');
+  await page.locator('#eletricista1-nome').blur();
   await expect(page.locator('#eletricista1-telefone')).toHaveValue('');
-});
-
-test('cadastro de PDA: escolher o número traz o telefone, e o PDA fica no lugar dele', async ({ page }) => {
-  await page.goto('/');
-  await page.locator('#btn-cadastro-pda').click();
-  await page.locator('#cadastro-pda-nome').fill('23537');
-  await page.locator('#cadastro-pda-telefone').fill('69911112222');
-  await page.locator('#btn-cadastro-pda-adicionar').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Fechar', exact: true }).click();
-  await page.locator('#pda-lista').selectOption('23537');
-  await expect(page.locator('#pda-telefone')).toHaveValue('(69) 9 1111-2222');
-  await expect(page.locator('#apresentacao-texto')).toContainText('🤖 PDA: 23537\n📱 Telefone: (69) 9 1111-2222');
-  await page.reload();
-  await expect(page.locator('#pda-lista')).toHaveValue('23537');
+  await page.locator('#eletricista1-nome').fill('MARIA LIMA');
+  await page.locator('#eletricista1-nome').blur();
+  await expect(page.locator('#eletricista1-telefone')).toHaveValue('(69) 9 8888-7777');
+  await expect(page.locator('#btn-cadastro, #btn-cadastro-pda')).toHaveCount(0); // sem cadastro: Folha ou digitado
 });
 
 test('no hub: o cabeçalho da Folha preenche; o digitado à mão fica ao reabrir', async ({ page }) => {
@@ -126,6 +110,7 @@ test('no hub: o cabeçalho da Folha preenche; o digitado à mão fica ao reabrir
   await expect(page.locator('#eletricista2-lista')).toHaveValue('PEDRO SOUZA');
   await expect(page.locator('[data-modo="Dupla"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#eletricista1-lista option')).toHaveText(['Escolher eletricista…', 'JOAO SILVA', 'PEDRO SOUZA', 'Outro (digitar)']);
+  await expect(page.locator('#apresentacao-texto')).toContainText('👷🏼‍♂️ Eletricista 2:\nPEDRO SOUZA');
   await page.locator('#frota').fill('9999');
   await page.reload();
   await expect(page.locator('#frota')).toHaveValue('9999');

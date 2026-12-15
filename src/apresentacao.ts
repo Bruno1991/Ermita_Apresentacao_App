@@ -54,22 +54,24 @@ export interface Apresentacao {
   daFolha: Partial<Record<CampoDaFolha | 'dupla', string>>;
 }
 
-/** Cadastrado no aparelho, escolhido numa lista: preenche o nome (no PDA, o número) e o telefone. */
-export interface Cadastrado {
+/**
+ * Último telefone digitado para um eletricista: volta sozinho quando o nome aparece de novo (sem tela de cadastro: os
+ * nomes vêm da Folha ou são digitados).
+ */
+export interface Eletricista {
   id: string;
   nome: string;
   telefone: string;
 }
-export type Eletricista = Cadastrado;
-/** `nome` é o número do PDA. */
-export type Pda = Cadastrado;
 
 export interface Estado {
   versao: 1;
   form: Apresentacao;
+  /** Os telefones lembrados (`Eletricista`), o mais recente primeiro, até TELEFONES_LEMBRADOS. */
   eletricistas: Eletricista[];
-  pdas: Pda[];
 }
+
+export const TELEFONES_LEMBRADOS = 30;
 
 export function apresentacaoVazia(): Apresentacao {
   return {
@@ -96,7 +98,7 @@ export function apresentacaoVazia(): Apresentacao {
   };
 }
 
-export const estadoVazio = (): Estado => ({ versao: 1, form: apresentacaoVazia(), eletricistas: [], pdas: [] });
+export const estadoVazio = (): Estado => ({ versao: 1, form: apresentacaoVazia(), eletricistas: [] });
 
 // --- Leitura do gravado -------------------------------------------------------------------------------------------
 
@@ -130,14 +132,13 @@ const APRESENTACAO: Esquema<Apresentacao> = {
   daFolha: lerDaFolha,
 };
 
-const CADASTRADO: Esquema<Cadastrado> = { id: ID, nome: (v) => texto(v).trim() || INVALIDO, telefone: texto };
+const ELETRICISTA: Esquema<Eletricista> = { id: ID, nome: (v) => texto(v).trim() || INVALIDO, telefone: texto };
 
 export const ESTADO: Esquema<Estado> = {
   versao: (v) => (v === 1 ? 1 : INVALIDO),
   // Nenhum leitor do formulário invalida: campo ilegível volta vazio e o resto fica.
   form: (v) => montar(APRESENTACAO, v) ?? apresentacaoVazia(),
-  eletricistas: (v) => lista(CADASTRADO, v),
-  pdas: (v) => lista(CADASTRADO, v),
+  eletricistas: (v) => lista(ELETRICISTA, v).slice(0, TELEFONES_LEMBRADOS),
 };
 
 // --- Regras --------------------------------------------------------------------------------------------------------
@@ -195,8 +196,18 @@ export function receberDaFolha(f: Apresentacao, turno: TurnoCompartilhado | null
   return novo;
 }
 
-/** Telefone do cadastrado com este nome, ou número de PDA ('' se não houver). */
-export function telefoneDe(nome: string, cadastro: readonly Cadastrado[]): string {
+/**
+ * Lembra o telefone digitado para o nome (o mais recente primeiro; telefone apagado esquece o nome). Devolve a lista nova.
+ */
+export function lembrarTelefone(lembrados: readonly Eletricista[], nome: string, telefone: string, id: string): Eletricista[] {
+  const n = nome.trim();
+  if (!n) return [...lembrados];
+  const outros = lembrados.filter((e) => e.nome.toLocaleUpperCase('pt-BR') !== n.toLocaleUpperCase('pt-BR'));
+  return (telefone.trim() ? [{ id, nome: n, telefone: telefone.trim() }, ...outros] : outros).slice(0, TELEFONES_LEMBRADOS);
+}
+
+/** Telefone lembrado para este nome ('' se não houver). */
+export function telefoneDe(nome: string, cadastro: readonly Eletricista[]): string {
   const n = nome.trim().toLocaleUpperCase('pt-BR');
   return n ? (cadastro.find((e) => e.nome.toLocaleUpperCase('pt-BR') === n)?.telefone ?? '') : '';
 }
@@ -232,7 +243,8 @@ const hora = (h: string) => (h ? `${h}h` : '');
 export function textoApresentacao(f: Apresentacao): string {
   const linha = (rotulo: string, valor: string) => (valor.trim() ? [`${rotulo}: ${valor.trim()}`] : []);
   const bloco = (...linhas: string[][]) => linhas.flat();
-  const eletricista = (n: 1 | 2, nome: string, tel: string) => bloco(linha(`👷🏼‍♂️ Eletricista ${n}`, nome), linha('📱 Telefone', tel));
+  // O nome na linha de baixo: nome comprido não quebra no meio da linha do rótulo.
+  const eletricista = (n: 1 | 2, nome: string, tel: string) => bloco(nome.trim() ? [`👷🏼‍♂️ Eletricista ${n}:`, nome.trim()] : [], linha('📱 Telefone', tel));
   const blocos = [
     bloco(
       linha('⌚ Horário', [hora(f.horaInicio), hora(f.horaFim)].filter(Boolean).join(' às ')),

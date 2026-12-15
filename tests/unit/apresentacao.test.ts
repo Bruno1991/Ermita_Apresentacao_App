@@ -1,7 +1,7 @@
 import { montar } from 'kit-campo/esquema';
 import type { TurnoCompartilhado } from 'kit-campo/turno';
 import { describe, expect, it } from 'vitest';
-import { type Apresentacao, apresentacaoVazia, checklistsDoDia, ESTADO, faltas, formatarTelefone, receberDaFolha, textoApresentacao } from '../../src/apresentacao';
+import { type Apresentacao, apresentacaoVazia, checklistsDoDia, ESTADO, faltas, formatarTelefone, lembrarTelefone, receberDaFolha, telefoneDe, textoApresentacao } from '../../src/apresentacao';
 
 const cheia = (mudar: Partial<Apresentacao> = {}): Apresentacao => ({
   ...apresentacaoVazia(),
@@ -40,10 +40,12 @@ describe('texto da apresentação', () => {
         'Tipo Veículo: 🚗 Saveiro',
         'FROTA: 3152',
         '',
-        '👷🏼‍♂️ Eletricista 1: JOÃO SILVA',
+        '👷🏼‍♂️ Eletricista 1:',
+        'JOÃO SILVA',
         '📱 Telefone: (69) 9 9999-1111',
         '',
-        '👷🏼‍♂️ Eletricista 2: PEDRO SOUZA',
+        '👷🏼‍♂️ Eletricista 2:',
+        'PEDRO SOUZA',
         '📱 Telefone: (69) 9 9999-2222',
         '',
         '📝 Checklist Veicular: FEITO',
@@ -106,6 +108,15 @@ describe('regras', () => {
     expect(checklistsDoDia(f, '2026-12-15').checklistVeicular).toBe(false);
   });
 
+  it('telefone lembrado por nome: o mais recente primeiro, sem repetir; apagado esquece', () => {
+    let l = lembrarTelefone([], 'JOÃO', '(69) 1', 'a');
+    l = lembrarTelefone(l, 'MARIA', '(69) 2', 'b');
+    l = lembrarTelefone(l, 'joão', '(69) 3', 'c');
+    expect(l.map((e) => [e.nome, e.telefone])).toEqual([['joão', '(69) 3'], ['MARIA', '(69) 2']]);
+    expect(telefoneDe('JOÃO', l)).toBe('(69) 3');
+    expect(telefoneDe('MARIA', lembrarTelefone(l, 'MARIA', '', 'd'))).toBe('');
+  });
+
   it('telefone formatado com 10 ou 11 dígitos', () => {
     expect(formatarTelefone('69999991111')).toBe('(69) 9 9999-1111');
     expect(formatarTelefone('(69) 3441-1234')).toBe('(69) 3441-1234');
@@ -113,12 +124,10 @@ describe('regras', () => {
   });
 
   it('gravado ilegível: campo ruim volta vazio, eletricista sem nome sai', () => {
-    const e = montar(ESTADO, { versao: 1, form: { equipe: 'EQ', veiculo: 'CARRO', checklistVeicular: 'sim', daFolha: { equipe: 'EQ', x: 'y' } }, eletricistas: [{ id: 'a', nome: 'ANA', telefone: '1' }, { id: 'b', nome: ' ' }], pdas: [{ id: 'p', nome: '23537', telefone: '2' }] });
+    const e = montar(ESTADO, { versao: 1, form: { equipe: 'EQ', veiculo: 'CARRO', checklistVeicular: 'sim', daFolha: { equipe: 'EQ', x: 'y' } }, eletricistas: [{ id: 'a', nome: 'ANA', telefone: '1' }, { id: 'b', nome: ' ' }] });
     expect(e?.form).toMatchObject({ equipe: 'EQ', veiculo: '', checklistVeicular: false, dupla: true, daFolha: { equipe: 'EQ' } });
     expect(e?.form.daFolha).not.toHaveProperty('x');
     expect(e?.eletricistas.map((x) => x.nome)).toEqual(['ANA']);
-    expect(e?.pdas).toEqual([{ id: 'p', nome: '23537', telefone: '2' }]);
-    expect(montar(ESTADO, { versao: 1, form: {}, eletricistas: [] })?.pdas).toEqual([]); // gravado da 1.0.0
     expect(montar(ESTADO, { versao: 2 })).toBeUndefined();
   });
 });

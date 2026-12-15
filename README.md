@@ -8,9 +8,9 @@ Na primeira vez, o Android pede para permitir "instalar apps desconhecidos". Dep
 ## Como funciona
 
 Escolha **Solo** ou **Dupla** e preencha o horário, a equipe, o PDA, a bodycam, a localidade (o botão do GPS acha a
-cidade sem internet), o tipo de veículo, a frota e os eletricistas. Eletricistas e PDAs ficam cadastrados com o telefone
-(**Adicionar / excluir eletricistas** e **Adicionar / excluir PDAs**): escolhido na lista, o telefone vem junto. Quem não está
-cadastrado entra por **Outro (digitar)**, no fim da lista. Marque os checklists feitos e, se quiser,
+cidade sem internet), o tipo de veículo, a frota e os eletricistas. Os eletricistas vêm da Folha de
+Produção (na lista) ou entram por **Outro (digitar)**, no fim da lista; o PDA é sempre digitado. O telefone digitado para
+um eletricista volta sozinho quando o mesmo nome aparece de novo. Marque os checklists feitos e, se quiser,
 escreva uma frase.
 
 Dentro do Ferramentas de Campo, o que já está no cabeçalho da Folha de Produção (horário, equipe, frota, bodycam e

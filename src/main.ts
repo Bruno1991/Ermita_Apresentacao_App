@@ -5,7 +5,7 @@ import { iniciar } from 'kit-campo/iniciar';
 import { criarPersistencia } from 'kit-campo/persistir';
 import { prenderVoltar } from 'kit-campo/voltar';
 import { lerTurno } from 'kit-campo/turno';
-import { checklistsDoDia, hojeISO, receberDaFolha } from './apresentacao';
+import { checklistsDoDia, hojeISO, lembrarTelefone, receberDaFolha } from './apresentacao';
 import { armazem, STORAGE_KEY } from './storage';
 import { apresentacaoScreen } from './tela';
 
@@ -21,25 +21,17 @@ iniciar(async () => {
   const persist = criarPersistencia(() => armazem.saveData(store, data));
   persist(true);
   prenderVoltar();
-  /** Cadastro em ordem alfabética; o mesmo nome (ou número de PDA) cadastrado de novo troca o telefone. */
-  const cadastro = (k: 'eletricistas' | 'pdas') => ({
-    get: () => data[k],
-    add: (nome: string, telefone: string) => {
-      data[k] = [...data[k].filter((e) => e.nome !== nome), { id: novoId(), nome, telefone }].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
-      persist();
-    },
-    remove: (id: string) => {
-      data[k] = data[k].filter((e) => e.id !== id);
-      persist();
-    },
-  });
   byId('badge-status').textContent = 'Apresentação de equipe';
   byId('app').replaceChildren(
     apresentacaoScreen({
       inicial: data.form,
       nomesDaFolha: turno?.cabecalho?.eletricistas ?? [],
-      eletricistas: cadastro('eletricistas'),
-      pdas: cadastro('pdas'),
+      telefones: () => data.eletricistas,
+      lembrarTelefone: (nome, telefone) => {
+        const antes = JSON.stringify(data.eletricistas);
+        data.eletricistas = lembrarTelefone(data.eletricistas, nome, telefone, novoId());
+        if (JSON.stringify(data.eletricistas) !== antes) persist(true);
+      },
       onChange: (f) => {
         data.form = f;
         persist(true);
