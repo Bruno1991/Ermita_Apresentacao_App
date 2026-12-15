@@ -38,7 +38,10 @@ pnpm municipios <pasta>               # regenera src/municipios-dados.ts dos CSV
 - **Dados da Folha** (só no hub, `kit-campo/turno`): equipe sempre; horário, viatura (FROTA), bodycams e nomes dos
   eletricistas (que decidem Solo/Dupla) só com a Folha 1.4.33 em diante (`cabecalho`, opcional no contrato). Cada campo
   guarda em `daFolha` o que veio dela: só recebe valor novo se estiver vazio ou ainda igual ao que veio (o digitado à mão fica).
-- Os eletricistas têm cadastro próprio com telefone (a Folha não guarda telefone); escolher o nome na lista preenche o telefone.
+- Eletricistas e PDA: uma lista só (`escolhaComOutro` em `src/tela.ts`) com os cadastrados (nos eletricistas, também os nomes
+  da Folha) e "Outro (digitar)" no fim, que abre o campo de texto; valor que não está na lista volta com "Outro" e o campo aberto.
+  Cada um tem cadastro próprio com telefone (`eletricistas` e `pdas` no estado; a Folha não guarda telefone): escolher da
+  lista preenche o telefone, e o de quem saiu não fica para o próximo.
 - Checklists só vão no texto marcados, e abrem desmarcados em outro dia (`checklistsEm`). Obrigatórios: horário, equipe e
   os eletricistas (o 2 só na dupla); linha de campo vazio não sai no texto.
 - Compartilhar no APK usa `compartilharTexto` da ponte (lista do Android, hub 1.0.7+); num hub antigo cai no link `wa.me`,

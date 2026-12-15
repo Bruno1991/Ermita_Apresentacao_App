@@ -4,6 +4,7 @@ import type { CabecalhoDoTurno, TurnoCompartilhado } from 'kit-campo/turno';
 /** A Apresentação de Equipe: o formulário, o cadastro de eletricistas e o texto do início de turno. Sem DOM. */
 
 export const VEICULOS = {
+  CAMINHAO: '🚚 Caminhão',
   SAVEIRO: '🚗 Saveiro',
   HILUX_BOX: '🛻 Hilux Box',
   HILUX_MAGIRUS: '🛻 Hilux Magirus',
@@ -53,17 +54,21 @@ export interface Apresentacao {
   daFolha: Partial<Record<CampoDaFolha | 'dupla', string>>;
 }
 
-/** Eletricista cadastrado no aparelho: escolhido na lista, preenche nome e telefone. */
-export interface Eletricista {
+/** Cadastrado no aparelho, escolhido numa lista: preenche o nome (no PDA, o número) e o telefone. */
+export interface Cadastrado {
   id: string;
   nome: string;
   telefone: string;
 }
+export type Eletricista = Cadastrado;
+/** `nome` é o número do PDA. */
+export type Pda = Cadastrado;
 
 export interface Estado {
   versao: 1;
   form: Apresentacao;
   eletricistas: Eletricista[];
+  pdas: Pda[];
 }
 
 export function apresentacaoVazia(): Apresentacao {
@@ -91,7 +96,7 @@ export function apresentacaoVazia(): Apresentacao {
   };
 }
 
-export const estadoVazio = (): Estado => ({ versao: 1, form: apresentacaoVazia(), eletricistas: [] });
+export const estadoVazio = (): Estado => ({ versao: 1, form: apresentacaoVazia(), eletricistas: [], pdas: [] });
 
 // --- Leitura do gravado -------------------------------------------------------------------------------------------
 
@@ -125,13 +130,14 @@ const APRESENTACAO: Esquema<Apresentacao> = {
   daFolha: lerDaFolha,
 };
 
-const ELETRICISTA: Esquema<Eletricista> = { id: ID, nome: (v) => texto(v).trim() || INVALIDO, telefone: texto };
+const CADASTRADO: Esquema<Cadastrado> = { id: ID, nome: (v) => texto(v).trim() || INVALIDO, telefone: texto };
 
 export const ESTADO: Esquema<Estado> = {
   versao: (v) => (v === 1 ? 1 : INVALIDO),
   // Nenhum leitor do formulário invalida: campo ilegível volta vazio e o resto fica.
   form: (v) => montar(APRESENTACAO, v) ?? apresentacaoVazia(),
-  eletricistas: (v) => lista(ELETRICISTA, v),
+  eletricistas: (v) => lista(CADASTRADO, v),
+  pdas: (v) => lista(CADASTRADO, v),
 };
 
 // --- Regras --------------------------------------------------------------------------------------------------------
@@ -189,10 +195,10 @@ export function receberDaFolha(f: Apresentacao, turno: TurnoCompartilhado | null
   return novo;
 }
 
-/** Telefone do cadastrado com este nome ('' se não houver). */
-export function telefoneDe(nome: string, eletricistas: readonly Eletricista[]): string {
+/** Telefone do cadastrado com este nome, ou número de PDA ('' se não houver). */
+export function telefoneDe(nome: string, cadastro: readonly Cadastrado[]): string {
   const n = nome.trim().toLocaleUpperCase('pt-BR');
-  return n ? (eletricistas.find((e) => e.nome.toLocaleUpperCase('pt-BR') === n)?.telefone ?? '') : '';
+  return n ? (cadastro.find((e) => e.nome.toLocaleUpperCase('pt-BR') === n)?.telefone ?? '') : '';
 }
 
 /** "(69) 9 9999-9999" com 11 dígitos, "(69) 9999-9999" com 10; outro tamanho fica como foi digitado. */
@@ -226,13 +232,13 @@ const hora = (h: string) => (h ? `${h}h` : '');
 export function textoApresentacao(f: Apresentacao): string {
   const linha = (rotulo: string, valor: string) => (valor.trim() ? [`${rotulo}: ${valor.trim()}`] : []);
   const bloco = (...linhas: string[][]) => linhas.flat();
-  const pda = [f.pda.trim(), f.telefonePda.trim() && `Telefone: ${f.telefonePda.trim()}`].filter(Boolean).join(' ');
   const eletricista = (n: 1 | 2, nome: string, tel: string) => bloco(linha(`👷🏼‍♂️ Eletricista ${n}`, nome), linha('📱 Telefone', tel));
   const blocos = [
     bloco(
       linha('⌚ Horário', [hora(f.horaInicio), hora(f.horaFim)].filter(Boolean).join(' às ')),
       linha('⚡ Equipe', f.equipe),
-      linha('📱 PDA', pda),
+      linha('🤖 PDA', f.pda),
+      linha('📱 Telefone', f.telefonePda),
       linha('📷 BODYCAM', f.bodycam),
     ),
     bloco(linha('📍 Localidade', f.localidade), linha('Tipo Veículo', f.veiculo ? VEICULOS[f.veiculo] : ''), linha('FROTA', f.frota)),

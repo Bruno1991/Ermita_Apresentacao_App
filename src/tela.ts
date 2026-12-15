@@ -7,9 +7,9 @@ import { closeModal, openModal, showToast } from 'kit-campo/feedback';
 import { androidBridge } from 'kit-campo/platform';
 import {
   type Apresentacao,
+  type Cadastrado,
   type Checklist,
   CHECKLISTS,
-  type Eletricista,
   type Falta,
   faltas,
   formatarTelefone,
@@ -21,13 +21,19 @@ import {
 } from './apresentacao';
 import { ErroDeConfiguracao, pegarPosicao } from './gps';
 
+/** Um cadastro do aparelho (eletricistas, PDAs): a tela não é redesenhada ao mudar (o que foi digitado fica). */
+export interface CadastroProps {
+  get: () => readonly Cadastrado[];
+  add: (nome: string, telefone: string) => void;
+  remove: (id: string) => void;
+}
+
 export interface TelaProps {
   inicial: Apresentacao;
   /** Nomes do cabeçalho da Folha (no hub), oferecidos na lista junto com os cadastrados. */
   nomesDaFolha: readonly string[];
-  getEletricistas: () => readonly Eletricista[];
-  onAddEletricista: (nome: string, telefone: string) => void;
-  onRemoveEletricista: (id: string) => void;
+  eletricistas: CadastroProps;
+  pdas: CadastroProps;
   /** A cada alteração, com o formulário inteiro. */
   onChange: (f: Apresentacao) => void;
 }
@@ -36,8 +42,35 @@ type CampoTexto = Exclude<{ [K in keyof Apresentacao]: Apresentacao[K] extends s
 
 const ROTULO_FALTA: Record<Falta, string> = { horaInicio: 'início do horário', horaFim: 'fim do horário', equipe: 'equipe', nome1: 'Eletricista 1', nome2: 'Eletricista 2' };
 const PLACEHOLDER_TELEFONE = '(DD) 9 XXXX-XXXX';
+/** Valor da opção "Outro" das listas: digitar à mão. */
+const OUTRO = '\u0000outro';
 
 const rotulo = (id: string, texto: string) => h('label', { for: id, class: 'lbl' }, texto);
+const bloco = (...filhos: HTMLElement[]) => h('div', null, ...filhos);
+const chave = (s: string) => s.trim().toLocaleUpperCase('pt-BR');
+
+/** Sem repetir (maiúsculas e minúsculas contam iguais) e sem vazio. */
+function semRepetir(valores: readonly string[]): string[] {
+  const vistos = new Set<string>();
+  return valores.filter((v) => {
+    const k = chave(v);
+    if (!k || vistos.has(k)) return false;
+    vistos.add(k);
+    return true;
+  });
+}
+
+/** O que a lista "com Outro" entrega à tela. */
+interface Escolha {
+  lista: HTMLSelectElement;
+  /** Só aparece com "Outro" escolhido. */
+  outro: HTMLInputElement;
+  telefone: HTMLInputElement;
+  /** Refaz as opções (o cadastro mudou), mantendo o valor. */
+  atualizar: () => void;
+  /** O que marcar quando falta: a lista, ou o campo do Outro se ele estiver aberto. */
+  campoVisivel: () => HTMLElement;
+}
 
 export function apresentacaoScreen(p: TelaProps): HTMLElement {
   const f: Apresentacao = structuredClone(p.inicial);
@@ -49,10 +82,10 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
   }
 
   /** Campo de texto ligado ao formulário; `aoSair` acerta o texto (telefone) quando o campo perde o foco. */
-  function campo(chave: CampoTexto, id: string, attrs: Record<string, string> = {}, aoSair?: (v: string) => string): HTMLInputElement {
-    const el = h('input', { id, class: 'field', autocomplete: 'off', ...inputAttrs('text'), ...attrs, value: f[chave] });
+  function campo(chaveF: CampoTexto, id: string, attrs: Record<string, string> = {}, aoSair?: (v: string) => string): HTMLInputElement {
+    const el = h('input', { id, class: 'field', autocomplete: 'off', ...inputAttrs('text'), ...attrs, value: f[chaveF] });
     el.addEventListener('input', () => {
-      f[chave] = el.value;
+      f[chaveF] = el.value;
       mudou();
     });
     if (aoSair)
@@ -60,13 +93,80 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
         const v = aoSair(el.value);
         if (v === el.value) return;
         el.value = v;
-        f[chave] = v;
+        f[chaveF] = v;
         mudou();
       });
     return el;
   }
-  const telefone = (chave: CampoTexto, id: string) => campo(chave, id, { inputmode: 'tel', placeholder: PLACEHOLDER_TELEFONE }, formatarTelefone);
-  // --- Solo / Dupla e cadastro ----------------------------------------------------------------------------------
+  const telefone = (chaveF: CampoTexto, id: string) => campo(chaveF, id, { inputmode: 'tel', placeholder: PLACEHOLDER_TELEFONE }, formatarTelefone);
+
+  /**
+   * Lista dos cadastrados (e, nos eletricistas, os da Folha) com "Outro" no fim, que abre o campo para digitar. Escolher
+   * da lista traz o telefone do cadastro; o telefone de quem saiu não fica para o próximo.
+   */
+  function escolhaComOutro(o: {
+    id: string;
+    nomeK: CampoTexto;
+    telK: CampoTexto;
+    cadastro: CadastroProps;
+    extras?: readonly string[];
+    vazio: string;
+    placeholderOutro: string;
+    inputmode?: string;
+  }): Escolha {
+    const lista = h('select', { id: `${o.id}-lista`, class: 'field' });
+    const outro = campo(o.nomeK, `${o.id}-nome`, { placeholder: o.placeholderOutro, 'aria-label': o.placeholderOutro, ...(o.inputmode ? { inputmode: o.inputmode } : {}) });
+    const tel = telefone(o.telK, `${o.id}-telefone`);
+    const opcoes = () => semRepetir([...(o.extras ?? []), ...o.cadastro.get().map((c) => c.nome)]);
+
+    /** Telefone para o nome novo: o do cadastro; sem cadastro, apaga só se era o do anterior. */
+    function trocarTelefone(anterior: string): void {
+      const doCadastro = telefoneDe(f[o.nomeK], o.cadastro.get());
+      if (doCadastro) tel.value = doCadastro;
+      else if (tel.value && tel.value === telefoneDe(anterior, o.cadastro.get())) tel.value = '';
+      else return;
+      f[o.telK] = tel.value;
+    }
+
+    function mostrarOutro(on: boolean): void {
+      outro.classList.toggle('hidden', !on);
+    }
+
+    function atualizar(): void {
+      const valores = opcoes();
+      lista.replaceChildren(h('option', { value: '' }, o.vazio), ...valores.map((v) => h('option', { value: v }, v)), h('option', { value: OUTRO }, 'Outro (digitar)'));
+      const atual = chave(f[o.nomeK]);
+      const naLista = valores.find((v) => chave(v) === atual);
+      lista.value = !atual ? (lista.value === OUTRO && !outro.classList.contains('hidden') ? OUTRO : '') : (naLista ?? OUTRO);
+      mostrarOutro(lista.value === OUTRO);
+    }
+
+    lista.addEventListener('change', () => {
+      const anterior = f[o.nomeK];
+      if (lista.value === OUTRO) {
+        mostrarOutro(true);
+        // Quem estava escolhido na lista não vira o "digitado": o campo abre vazio.
+        if (opcoes().some((v) => chave(v) === chave(anterior))) f[o.nomeK] = outro.value = '';
+        outro.focus();
+      } else {
+        mostrarOutro(false);
+        f[o.nomeK] = outro.value = lista.value;
+      }
+      trocarTelefone(anterior);
+      mudou();
+    });
+    let antes = outro.value;
+    outro.addEventListener('focus', () => (antes = outro.value));
+    outro.addEventListener('change', () => {
+      trocarTelefone(antes);
+      antes = outro.value;
+      mudou();
+    });
+    atualizar();
+    return { lista, outro, telefone: tel, atualizar, campoVisivel: () => (outro.classList.contains('hidden') ? lista : outro) };
+  }
+
+  // --- Solo / Dupla ----------------------------------------------------------------------------------------------
 
   const grupo2 = h('div', { class: 'space-y-3 border-t border-fg/10 pt-4' });
   const modos = (['Solo', 'Dupla'] as const).map((m) =>
@@ -78,75 +178,33 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
     for (const b of modos) marcarEscolha(b, (b.dataset.modo === 'Dupla') === d);
   }
 
-  // --- Eletricistas: lista (Folha + cadastro) acima do nome, que continua digitável ----------------------------------
+  // --- Eletricistas e PDA -------------------------------------------------------------------------------------------
 
-  const escolhas: HTMLSelectElement[] = [];
-  const nomes: HTMLInputElement[] = [];
-
-  function opcoes(): string[] {
-    const vistos = new Set<string>();
-    return [...p.nomesDaFolha, ...p.getEletricistas().map((e) => e.nome)].filter((n) => {
-      const k = n.trim().toLocaleUpperCase('pt-BR');
-      if (!k || vistos.has(k)) return false;
-      vistos.add(k);
-      return true;
-    });
-  }
-
-  function preencherListas(): void {
-    const lista = opcoes();
-    escolhas.forEach((sel, i) => {
-      const atual = nomes[i]!.value.trim().toLocaleUpperCase('pt-BR');
-      sel.replaceChildren(h('option', { value: '' }, 'Escolher eletricista…'), ...lista.map((n) => h('option', { value: n }, n)));
-      sel.value = lista.find((n) => n.toLocaleUpperCase('pt-BR') === atual) ?? '';
-    });
-  }
-
-  function eletricista(n: 1 | 2): HTMLElement {
-    const nomeK = n === 1 ? 'nome1' : 'nome2';
-    const telK = n === 1 ? 'telefone1' : 'telefone2';
-    const nome = campo(nomeK, `eletricista${n}-nome`, { placeholder: 'Nome do eletricista' });
-    const tel = telefone(telK, `eletricista${n}-telefone`);
-    const sel = h('select', { id: `eletricista${n}-lista`, class: 'field', 'aria-label': `Escolher o Eletricista ${n}` });
-    /** Nome novo: o telefone vem do cadastro, se houver; sem cadastro, o de outra pessoa não fica. */
-    const trocarTelefone = (anterior: string) => {
-      const doCadastro = telefoneDe(nome.value, p.getEletricistas());
-      if (doCadastro) tel.value = doCadastro;
-      else if (tel.value && tel.value === telefoneDe(anterior, p.getEletricistas())) tel.value = '';
-      else return;
-      f[telK] = tel.value;
-    };
-    sel.addEventListener('change', () => {
-      if (!sel.value) return;
-      const anterior = nome.value;
-      nome.value = sel.value;
-      f[nomeK] = sel.value;
-      trocarTelefone(anterior);
-      mudou();
-    });
-    let antes = nome.value;
-    nome.addEventListener('focus', () => (antes = nome.value));
-    nome.addEventListener('change', () => {
-      trocarTelefone(antes);
-      antes = nome.value;
-      preencherListas();
-      mudou();
-    });
-    escolhas.push(sel);
-    nomes.push(nome);
+  const eletricistas = ([1, 2] as const).map((n) =>
+    escolhaComOutro({
+      id: `eletricista${n}`,
+      nomeK: n === 1 ? 'nome1' : 'nome2',
+      telK: n === 1 ? 'telefone1' : 'telefone2',
+      cadastro: p.eletricistas,
+      extras: p.nomesDaFolha,
+      vazio: 'Escolher eletricista…',
+      placeholderOutro: 'Nome do eletricista',
+    }),
+  );
+  const blocoEletricista = (n: 1 | 2) => {
+    const e = eletricistas[n - 1]!;
     return h(
       'div',
       { class: 'space-y-2' },
-      rotulo(`eletricista${n}-nome`, `👷 Eletricista ${n}`),
-      sel,
-      nome,
-      bloco(rotulo(`eletricista${n}-telefone`, '📱 Telefone'), tel),
+      rotulo(`eletricista${n}-lista`, `👷 Eletricista ${n}`),
+      e.lista,
+      e.outro,
+      bloco(rotulo(`eletricista${n}-telefone`, '📱 Telefone'), e.telefone),
     );
-  }
+  };
+  grupo2.append(blocoEletricista(2));
 
-  const eletricista1 = eletricista(1);
-  grupo2.append(eletricista(2));
-  preencherListas();
+  const pda = escolhaComOutro({ id: 'pda', nomeK: 'pda', telK: 'telefonePda', cadastro: p.pdas, vazio: 'Escolher…', placeholderOutro: 'Número do PDA', inputmode: 'numeric' });
 
   // --- Localidade pelo GPS ----------------------------------------------------------------------------------------
 
@@ -186,7 +244,7 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
     }
   }
 
-  // --- Veículo ----------------------------------------------------------------------------------------------------
+  // --- Veículo e frota --------------------------------------------------------------------------------------------
 
   const veiculo = h(
     'select',
@@ -201,6 +259,9 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
     h('option', { value: '' }, 'Escolher…'),
     (Object.keys(VEICULOS) as Veiculo[]).map((v) => h('option', { value: v, selected: v === f.veiculo }, VEICULOS[v])),
   );
+  // Cabem uns 8 caracteres ("229/3132"); teclado de texto, que tem a barra.
+  const frota = campo('frota', 'frota', { placeholder: '229/3132' });
+  frota.classList.add('w-[calc(8ch+2.75rem)]');
 
   // --- Checklists: escolhas do kit (marcado/desmarcado), sem caixa nativa -------------------------------------------
 
@@ -229,19 +290,23 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
 
   // --- Ações ------------------------------------------------------------------------------------------------------
 
-  const ID_FALTA: Record<Falta, string> = { horaInicio: 'hora-inicio', horaFim: 'hora-fim', equipe: 'equipe', nome1: 'eletricista1-nome', nome2: 'eletricista2-nome' };
+  const campoDaFalta = (k: Falta): HTMLElement =>
+    k === 'nome1' || k === 'nome2' ? eletricistas[k === 'nome1' ? 0 : 1]!.campoVisivel() : byId({ horaInicio: 'hora-inicio', horaFim: 'hora-fim', equipe: 'equipe' }[k]);
 
   function validar(): boolean {
     const falta = faltas(f);
     if (!falta.length) return true;
-    for (const k of falta) marcarFaltando(byId(ID_FALTA[k]));
-    byId(ID_FALTA[falta[0]!]).scrollIntoView({ behavior: 'smooth', block: 'center' });
+    for (const k of falta) marcarFaltando(campoDaFalta(k));
+    campoDaFalta(falta[0]!).scrollIntoView({ behavior: 'smooth', block: 'center' });
     showToast(`Preencha: ${falta.map((k) => ROTULO_FALTA[k]).join(', ')}.`, 'warning');
     return false;
   }
 
   setDupla(f.dupla);
   previa.textContent = textoApresentacao(f);
+
+  const linkCadastro = (id: string, texto: string, abrir: () => void) =>
+    h('button', { type: 'button', id, class: BTN_LINK, onClick: abrir }, icon(UserCog, 'w-4 h-4 shrink-0'), texto);
 
   return h(
     'section',
@@ -250,7 +315,9 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
       'Apresentação de Equipe',
       Users,
       h('div', { class: 'flex gap-3', role: 'group', 'aria-label': 'Solo ou dupla' }, modos),
-      h('button', { type: 'button', id: 'btn-cadastro', class: BTN_LINK, onClick: () => abrirCadastro(p, preencherListas) }, icon(UserCog, 'w-4 h-4 shrink-0'), 'Adicionar / excluir eletricistas'),
+      linkCadastro('btn-cadastro', 'Adicionar / excluir eletricistas', () =>
+        abrirCadastro(CADASTRO_ELETRICISTAS, p.eletricistas, () => eletricistas.forEach((e) => e.atualizar())),
+      ),
     ),
     secao(
       'Início de Turno',
@@ -265,14 +332,15 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
       h(
         'div',
         { class: 'grid grid-cols-2 gap-3' },
-        bloco(rotulo('pda', '📱 PDA'), campo('pda', 'pda', { inputmode: 'numeric' })),
-        bloco(rotulo('pda-telefone', 'Telefone do PDA'), telefone('telefonePda', 'pda-telefone')),
+        h('div', { class: 'space-y-2' }, rotulo('pda-lista', '🤖 PDA'), pda.lista, pda.outro),
+        bloco(rotulo('pda-telefone', '📱 Telefone'), pda.telefone),
       ),
+      linkCadastro('btn-cadastro-pda', 'Adicionar / excluir PDAs', () => abrirCadastro(CADASTRO_PDAS, p.pdas, pda.atualizar)),
       bloco(rotulo('bodycam', '📷 Bodycam'), campo('bodycam', 'bodycam', { inputmode: 'numeric' })),
       bloco(rotulo('localidade', '📍 Localidade'), h('div', { class: 'flex gap-2' }, localidade, botaoGps)),
-      h('div', { class: 'grid grid-cols-2 gap-3' }, bloco(rotulo('veiculo', 'Tipo Veículo'), veiculo), bloco(rotulo('frota', 'Frota'), campo('frota', 'frota', { inputmode: 'numeric' }))),
+      h('div', { class: 'flex gap-3 items-end' }, h('div', { class: 'flex-1 min-w-0' }, rotulo('veiculo', 'Tipo Veículo'), veiculo), bloco(rotulo('frota', 'Frota'), frota)),
     ),
-    secao('Eletricistas', Users, eletricista1, grupo2),
+    secao('Eletricistas', Users, blocoEletricista(1), grupo2),
     secao('Checklists', ClipboardCheck, h('div', { class: 'space-y-3' }, checklists), h('p', { class: 'text-xs text-muted' }, 'Só os marcados vão no texto. No dia seguinte eles abrem desmarcados.')),
     secao('Mensagem', MessageSquareText, bloco(rotulo('frase', 'Frase (opcional)'), frase), h('p', { class: 'lbl' }, 'Texto que vai ser enviado'), previa),
     acoesTexto({
@@ -283,14 +351,38 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
   );
 }
 
+// --- Cadastros ------------------------------------------------------------------------------------------------------
+
+interface TextosCadastro {
+  titulo: string;
+  /** Prefixo dos ids ("cadastro", "cadastro-pda"). */
+  id: string;
+  /** "eletricista", "PDA". */
+  item: string;
+  nome: { rotulo: string; placeholder: string; inputmode?: string; faltando: string };
+}
+
+const CADASTRO_ELETRICISTAS: TextosCadastro = {
+  titulo: 'Eletricistas',
+  id: 'cadastro',
+  item: 'eletricista',
+  nome: { rotulo: 'Nome', placeholder: 'Nome completo', faltando: 'Digite o nome do eletricista.' },
+};
+const CADASTRO_PDAS: TextosCadastro = {
+  titulo: 'PDAs',
+  id: 'cadastro-pda',
+  item: 'PDA',
+  nome: { rotulo: 'Número do PDA', placeholder: 'Ex.: 23537', inputmode: 'numeric', faltando: 'Digite o número do PDA.' },
+};
+
 /** Janela com os cadastrados (excluir) e o formulário para cadastrar outro. `mudou`: a lista mudou. */
-function abrirCadastro(p: TelaProps, mudou: () => void): void {
-  const lista = h('ul', { class: 'space-y-2', 'data-testid': 'eletricistas-cadastrados' });
+function abrirCadastro(t: TextosCadastro, c: CadastroProps, mudou: () => void): void {
+  const lista = h('ul', { class: 'space-y-2', 'data-testid': `${t.id}-itens` });
   const desenhar = () => {
-    const itens = p.getEletricistas();
+    const itens = c.get();
     lista.replaceChildren(
       ...(itens.length === 0
-        ? [h('li', { class: 'text-sm text-muted' }, 'Nenhum eletricista cadastrado.')]
+        ? [h('li', { class: 'text-sm text-muted' }, `Nenhum ${t.item} cadastrado.`)]
         : itens.map((e) =>
             h(
               'li',
@@ -301,9 +393,9 @@ function abrirCadastro(p: TelaProps, mudou: () => void): void {
                 {
                   type: 'button',
                   class: btn('perigo', 'icon'),
-                  'aria-label': `Excluir eletricista ${e.nome}`,
+                  'aria-label': `Excluir ${t.item} ${e.nome}`,
                   onClick: () => {
-                    p.onRemoveEletricista(e.id);
+                    c.remove(e.id);
                     mudou();
                     desenhar();
                   },
@@ -316,23 +408,23 @@ function abrirCadastro(p: TelaProps, mudou: () => void): void {
   };
   const adicionar = () => {
     if (!nome.value.trim()) {
-      showToast('Digite o nome do eletricista.', 'warning');
+      showToast(t.nome.faltando, 'warning');
       marcarFaltando(nome);
       nome.focus();
       return;
     }
-    p.onAddEletricista(nome.value.trim().toLocaleUpperCase('pt-BR'), formatarTelefone(tel.value));
+    c.add(nome.value.trim().toLocaleUpperCase('pt-BR'), formatarTelefone(tel.value));
     mudou();
     nome.value = '';
     tel.value = '';
     desenhar();
     nome.focus();
   };
-  const nome = h('input', { id: 'cadastro-nome', class: 'field', autocomplete: 'off', placeholder: 'Nome completo' });
-  const tel = h('input', { id: 'cadastro-telefone', class: 'field', autocomplete: 'off', inputmode: 'tel', placeholder: PLACEHOLDER_TELEFONE, onKeydown: onEnter(adicionar) });
+  const nome = h('input', { id: `${t.id}-nome`, class: 'field', autocomplete: 'off', placeholder: t.nome.placeholder, inputmode: t.nome.inputmode ?? null });
+  const tel = h('input', { id: `${t.id}-telefone`, class: 'field', autocomplete: 'off', inputmode: 'tel', placeholder: PLACEHOLDER_TELEFONE, onKeydown: onEnter(adicionar) });
   desenhar();
   openModal(
-    'Eletricistas',
+    t.titulo,
     h(
       'div',
       { class: 'space-y-4' },
@@ -340,14 +432,12 @@ function abrirCadastro(p: TelaProps, mudou: () => void): void {
       h(
         'div',
         { class: 'space-y-3 pt-3 border-t border-fg/10' },
-        h('p', { class: 'lbl' }, 'Cadastrar eletricista'),
-        bloco(rotulo('cadastro-nome', 'Nome'), nome),
-        bloco(rotulo('cadastro-telefone', 'Telefone'), tel),
-        h('button', { type: 'button', id: 'btn-cadastrar', class: `${btn('primary')} w-full`, onClick: adicionar }, 'Adicionar eletricista'),
+        h('p', { class: 'lbl' }, `Cadastrar ${t.item}`),
+        bloco(rotulo(`${t.id}-nome`, t.nome.rotulo), nome),
+        bloco(rotulo(`${t.id}-telefone`, 'Telefone'), tel),
+        h('button', { type: 'button', id: `btn-${t.id}-adicionar`, class: `${btn('primary')} w-full`, onClick: adicionar }, `Adicionar ${t.item}`),
       ),
     ),
     [{ label: 'Fechar', variant: 'neutral', onClick: closeModal }],
   );
 }
-
-const bloco = (...filhos: HTMLElement[]) => h('div', null, ...filhos);

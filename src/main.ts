@@ -21,20 +21,25 @@ iniciar(async () => {
   const persist = criarPersistencia(() => armazem.saveData(store, data));
   persist(true);
   prenderVoltar();
+  /** Cadastro em ordem alfabética; o mesmo nome (ou número de PDA) cadastrado de novo troca o telefone. */
+  const cadastro = (k: 'eletricistas' | 'pdas') => ({
+    get: () => data[k],
+    add: (nome: string, telefone: string) => {
+      data[k] = [...data[k].filter((e) => e.nome !== nome), { id: novoId(), nome, telefone }].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
+      persist();
+    },
+    remove: (id: string) => {
+      data[k] = data[k].filter((e) => e.id !== id);
+      persist();
+    },
+  });
   byId('badge-status').textContent = 'Apresentação de equipe';
   byId('app').replaceChildren(
     apresentacaoScreen({
       inicial: data.form,
       nomesDaFolha: turno?.cabecalho?.eletricistas ?? [],
-      getEletricistas: () => data.eletricistas,
-      onAddEletricista: (nome, telefone) => {
-        data.eletricistas = [...data.eletricistas.filter((e) => e.nome !== nome), { id: novoId(), nome, telefone }].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-        persist();
-      },
-      onRemoveEletricista: (id) => {
-        data.eletricistas = data.eletricistas.filter((e) => e.id !== id);
-        persist();
-      },
+      eletricistas: cadastro('eletricistas'),
+      pdas: cadastro('pdas'),
       onChange: (f) => {
         data.form = f;
         persist(true);

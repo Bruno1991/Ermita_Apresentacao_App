@@ -32,7 +32,8 @@ describe('texto da apresentação', () => {
         '',
         '⌚ Horário: 09:00h às 18:00h',
         '⚡ Equipe: CACPL84',
-        '📱 PDA: 23537 Telefone: (69) 9 9999-0000',
+        '🤖 PDA: 23537',
+        '📱 Telefone: (69) 9 9999-0000',
         '📷 BODYCAM: 77',
         '',
         '📍 Localidade: Cacoal-RO',
@@ -112,10 +113,12 @@ describe('regras', () => {
   });
 
   it('gravado ilegível: campo ruim volta vazio, eletricista sem nome sai', () => {
-    const e = montar(ESTADO, { versao: 1, form: { equipe: 'EQ', veiculo: 'CARRO', checklistVeicular: 'sim', daFolha: { equipe: 'EQ', x: 'y' } }, eletricistas: [{ id: 'a', nome: 'ANA', telefone: '1' }, { id: 'b', nome: ' ' }] });
+    const e = montar(ESTADO, { versao: 1, form: { equipe: 'EQ', veiculo: 'CARRO', checklistVeicular: 'sim', daFolha: { equipe: 'EQ', x: 'y' } }, eletricistas: [{ id: 'a', nome: 'ANA', telefone: '1' }, { id: 'b', nome: ' ' }], pdas: [{ id: 'p', nome: '23537', telefone: '2' }] });
     expect(e?.form).toMatchObject({ equipe: 'EQ', veiculo: '', checklistVeicular: false, dupla: true, daFolha: { equipe: 'EQ' } });
     expect(e?.form.daFolha).not.toHaveProperty('x');
     expect(e?.eletricistas.map((x) => x.nome)).toEqual(['ANA']);
+    expect(e?.pdas).toEqual([{ id: 'p', nome: '23537', telefone: '2' }]);
+    expect(montar(ESTADO, { versao: 1, form: {}, eletricistas: [] })?.pdas).toEqual([]); // gravado da 1.0.0
     expect(montar(ESTADO, { versao: 2 })).toBeUndefined();
   });
 });
