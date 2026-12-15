@@ -1,0 +1,36 @@
+{
+  "name": "ermita-apresentacao",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Apresentação de Equipe: início de turno da equipe em texto para copiar e mandar no WhatsApp.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "vite build",
+    "preview": "vite preview",
+    "lint": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "check": "pnpm lint && pnpm test && pnpm build && pnpm test:e2e",
+    "icons": "kit icones",
+    "municipios": "node scripts/municipios.mjs",
+    "apk": "vite build && kit apk",
+    "release": "kit release"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@11.9.0",
+  "dependencies": {
+    "kit-campo": "file:vendor/kit-campo-1.0.9.tgz",
+    "lucide": "^1.76.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  }
+}

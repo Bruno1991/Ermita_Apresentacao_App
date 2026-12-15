@@ -1,0 +1,17 @@
+{
+  "id": "apresentacao",
+  "nome": "Apresentação de Equipe",
+  "descricao": "Início de turno da equipe em texto para copiar e mandar no WhatsApp.",
+  "dono": "Ermita App",
+  "ordem": 4,
+  "cascaMin": "1.0.0",
+  "repo": "Bruno1991/Ermita_Apresentacao_App",
+  "porta": 4177,
+  "android": {
+    "pacote": "br.ermita.apresentacao",
+    "rotulo": "Apresentação",
+    "apk": "Apresentacao_de_Equipe",
+    "chave": "ERMITA_APRESENTACAO",
+    "gps": true
+  }
+}

@@ -1,0 +1,15 @@
+node_modules/
+dist/
+release/
+.pnpm-store/
+test-results/
+playwright-report/
+*.log
+*.jks
+*.pem
+.env
+.env.*
+
+# Projeto Android, gerado pelo kit a cada `pnpm apk`
+/android/
+
