@@ -232,7 +232,7 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
   );
   // Prefixo e id do veículo: cabem uns 8 caracteres; teclado de texto, que tem a barra.
   const frota = campo('frota', 'frota', { placeholder: 'XXX/XXXX' });
-  frota.classList.add('w-[calc(8ch+2.75rem)]');
+  frota.classList.add('w-[calc(9ch+1.75rem)]', 'px-3'); // estreito: o tipo de veículo fica com o resto da linha
 
   // --- Checklists: escolhas do kit (marcado/desmarcado), sem caixa nativa -------------------------------------------
 
