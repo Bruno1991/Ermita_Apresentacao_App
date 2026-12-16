@@ -3,7 +3,8 @@ import { CheckCircle2, Circle, ClipboardCheck, Clock, Crosshair, LoaderCircle, M
 import { acoesTexto } from 'kit-campo/acoes';
 import { compartilharTexto } from 'kit-campo/compartilhar';
 import { copiarTexto } from 'kit-campo/copiar';
-import { btn, BTN_CHOICE, BTN_CHOICE_VARIAS, byId, h, icon, inputAttrs, marcarEscolha, PAINEL, secao, substituirQuandoEscondido } from 'kit-campo/dom';
+import { btn, BTN_CHOICE, BTN_CHOICE_VARIAS, byId, h, icon, inputAttrs, marcarEscolha, PAINEL, secao } from 'kit-campo/dom';
+import { listaComOutro } from 'kit-campo/lista-outro';
 import { avisarFaltando, showToast } from 'kit-campo/feedback';
 import { androidBridge } from 'kit-campo/platform';
 import { type Apresentacao, type Checklist, CHECKLISTS, type Eletricista, type Falta, faltas, telefoneDe, textoApresentacao, type Veiculo, VEICULOS } from './apresentacao';
@@ -25,8 +26,6 @@ type CampoTexto = Exclude<{ [K in keyof Apresentacao]: Apresentacao[K] extends s
 
 const ROTULO_FALTA: Record<Falta, string> = { horaInicio: 'início do horário', horaFim: 'fim do horário', equipe: 'equipe', nome1: 'Eletricista 1', nome2: 'Eletricista 2' };
 const PLACEHOLDER_TELEFONE = '(DD) 9 XXXX-XXXX';
-/** Valor da opção "Outro" das listas: digitar à mão. */
-const OUTRO = '\u0000outro';
 
 const rotulo = (id: string, texto: string) => h('label', { for: id, class: 'lbl' }, texto);
 const bloco = (...filhos: HTMLElement[]) => h('div', null, ...filhos);
@@ -49,7 +48,6 @@ interface Escolha {
   /** Só aparece com "Outro" escolhido. */
   outro: HTMLInputElement;
   telefone: HTMLInputElement;
-  /** O que marcar quando falta: a lista, ou o campo do Outro se ele estiver aberto. */
 }
 
 export function apresentacaoScreen(p: TelaProps): HTMLElement {
@@ -85,12 +83,13 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
    * para ele; o telefone de quem saiu não fica para o próximo.
    */
   function escolhaComOutro(o: { id: string; nomeK: CampoTexto; telK: CampoTexto; nomes: readonly string[]; vazio: string; placeholderOutro: string }): Escolha {
-    const lista = h('select', { id: `${o.id}-lista`, class: 'field' });
     const outro = campo(o.nomeK, `${o.id}-nome`, { placeholder: o.placeholderOutro, 'aria-label': o.placeholderOutro });
+    const escolha = listaComOutro({ id: `${o.id}-lista`, vazio: o.vazio, campo: outro });
+    const { lista } = escolha;
     const tel = telefone(o.telK, `${o.id}-telefone`);
     // Depois do ouvinte que formata o número (registrado antes, em `campo`).
     tel.addEventListener('change', () => p.lembrarTelefone(f[o.nomeK], tel.value));
-    const opcoes = () => semRepetir(o.nomes);
+    const opcoes = semRepetir(o.nomes);
 
     /** Telefone para o nome novo: o lembrado; sem ele, apaga só se era o do anterior. */
     function trocarTelefone(anterior: string): void {
@@ -101,30 +100,13 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
       f[o.telK] = tel.value;
     }
 
-    function mostrarOutro(on: boolean): void {
-      outro.classList.toggle('hidden', !on);
-    }
-
-    function atualizar(): void {
-      const valores = opcoes();
-      lista.replaceChildren(h('option', { value: '' }, o.vazio), ...valores.map((v) => h('option', { value: v }, v)), h('option', { value: OUTRO }, 'Outro (digitar)'));
-      const atual = chave(f[o.nomeK]);
-      const naLista = valores.find((v) => chave(v) === atual);
-      lista.value = !atual ? (lista.value === OUTRO && !outro.classList.contains('hidden') ? OUTRO : '') : (naLista ?? OUTRO);
-      mostrarOutro(lista.value === OUTRO);
-    }
-
     lista.addEventListener('change', () => {
       const anterior = f[o.nomeK];
-      if (lista.value === OUTRO) {
-        mostrarOutro(true);
+      if (escolha.outro()) {
         // Quem estava escolhido na lista não vira o "digitado": o campo abre vazio.
-        if (opcoes().some((v) => chave(v) === chave(anterior))) f[o.nomeK] = outro.value = '';
+        if (opcoes.some((v) => chave(v) === chave(anterior))) f[o.nomeK] = outro.value = '';
         outro.focus();
-      } else {
-        mostrarOutro(false);
-        f[o.nomeK] = outro.value = lista.value;
-      }
+      } else f[o.nomeK] = outro.value = lista.value;
       trocarTelefone(anterior);
       mudou();
     });
@@ -135,8 +117,8 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
       antes = outro.value;
       mudou();
     });
-    atualizar();
-    substituirQuandoEscondido(outro, lista); // faltando com o campo escondido: a lista fica vermelha
+    // Maiúsculas e minúsculas contam iguais: o nome gravado escolhe o da lista; fora dela, "Outro".
+    escolha.opcoes(opcoes, opcoes.find((v) => chave(v) === chave(f[o.nomeK])) ?? f[o.nomeK].trim());
     return { lista, outro, telefone: tel };
   }
 
