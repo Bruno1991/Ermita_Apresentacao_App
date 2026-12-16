@@ -1,9 +1,9 @@
-import { formatarTelefone, hojeISO } from 'kit-campo/texto';
+import { formatarTelefone, hojeISO, maiusculas } from 'kit-campo/texto';
 import { CheckCircle2, Circle, ClipboardCheck, Clock, Crosshair, LoaderCircle, MessageSquareText, Users } from 'lucide';
 import { acoesTexto } from 'kit-campo/acoes';
 import { compartilharTexto } from 'kit-campo/compartilhar';
 import { copiarTexto } from 'kit-campo/copiar';
-import { btn, BTN_CHOICE, BTN_CHOICE_VARIAS, byId, h, icon, inputAttrs, marcarEscolha, PAINEL, secao } from 'kit-campo/dom';
+import { btn, BTN_CHOICE_VARIAS, byId, h, icon, inputAttrs, marcarEscolha, PAINEL, secao, soloDupla } from 'kit-campo/dom';
 import { listaComOutro } from 'kit-campo/lista-outro';
 import { avisarFaltando, showToast } from 'kit-campo/feedback';
 import { androidBridge } from 'kit-campo/platform';
@@ -29,13 +29,12 @@ const PLACEHOLDER_TELEFONE = '(DD) 9 XXXX-XXXX';
 
 const rotulo = (id: string, texto: string) => h('label', { for: id, class: 'lbl' }, texto);
 const bloco = (...filhos: HTMLElement[]) => h('div', null, ...filhos);
-const chave = (s: string) => s.trim().toLocaleUpperCase('pt-BR');
 
 /** Sem repetir (maiúsculas e minúsculas contam iguais) e sem vazio. */
 function semRepetir(valores: readonly string[]): string[] {
   const vistos = new Set<string>();
   return valores.filter((v) => {
-    const k = chave(v);
+    const k = maiusculas(v);
     if (!k || vistos.has(k)) return false;
     vistos.add(k);
     return true;
@@ -104,7 +103,7 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
       const anterior = f[o.nomeK];
       if (escolha.outro()) {
         // Quem estava escolhido na lista não vira o "digitado": o campo abre vazio.
-        if (opcoes.some((v) => chave(v) === chave(anterior))) f[o.nomeK] = outro.value = '';
+        if (opcoes.some((v) => maiusculas(v) === maiusculas(anterior))) f[o.nomeK] = outro.value = '';
         outro.focus();
       } else f[o.nomeK] = outro.value = lista.value;
       trocarTelefone(anterior);
@@ -118,20 +117,21 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
       mudou();
     });
     // Maiúsculas e minúsculas contam iguais: o nome gravado escolhe o da lista; fora dela, "Outro".
-    escolha.opcoes(opcoes, opcoes.find((v) => chave(v) === chave(f[o.nomeK])) ?? f[o.nomeK].trim());
+    escolha.opcoes(opcoes, opcoes.find((v) => maiusculas(v) === maiusculas(f[o.nomeK])) ?? f[o.nomeK].trim());
     return { lista, outro, telefone: tel };
   }
 
   // --- Solo / Dupla ----------------------------------------------------------------------------------------------
 
   const grupo2 = h('div', { class: 'space-y-3 border-t border-fg/10 pt-4' });
-  const modos = (['Solo', 'Dupla'] as const).map((m) =>
-    h('button', { type: 'button', 'data-modo': m, class: `${BTN_CHOICE} flex-1 min-h-12 text-sm`, onClick: () => { setDupla(m === 'Dupla'); mudou(); } }, m),
-  );
+  const modo = soloDupla((d) => {
+    setDupla(d);
+    mudou();
+  });
   function setDupla(d: boolean): void {
     f.dupla = d;
     grupo2.classList.toggle('hidden', !d);
-    for (const b of modos) marcarEscolha(b, (b.dataset.modo === 'Dupla') === d);
+    modo.marcar(d);
   }
 
   // --- Eletricistas -------------------------------------------------------------------------------------------------
@@ -260,7 +260,7 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
     secao(
       'Apresentação de Equipe',
       Users,
-      h('div', { class: 'flex gap-3', role: 'group', 'aria-label': 'Solo ou dupla' }, modos),
+      modo.grupo,
     ),
     secao(
       'Início de Turno',

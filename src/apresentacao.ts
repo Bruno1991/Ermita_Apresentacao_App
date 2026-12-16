@@ -1,4 +1,5 @@
 import { type Esquema, ID, INVALIDO, lista, montar, texto } from 'kit-campo/esquema';
+import { maiusculas } from 'kit-campo/texto';
 import type { CabecalhoDoTurno, TurnoCompartilhado } from 'kit-campo/turno';
 
 /** A Apresentação de Equipe: o formulário, o cadastro de eletricistas e o texto do início de turno. Sem DOM. */
@@ -197,14 +198,14 @@ export function receberDaFolha(f: Apresentacao, turno: TurnoCompartilhado | null
 export function lembrarTelefone(lembrados: readonly Eletricista[], nome: string, telefone: string, id: string): Eletricista[] {
   const n = nome.trim();
   if (!n) return [...lembrados];
-  const outros = lembrados.filter((e) => e.nome.toLocaleUpperCase('pt-BR') !== n.toLocaleUpperCase('pt-BR'));
+  const outros = lembrados.filter((e) => maiusculas(e.nome) !== maiusculas(n));
   return (telefone.trim() ? [{ id, nome: n, telefone: telefone.trim() }, ...outros] : outros).slice(0, TELEFONES_LEMBRADOS);
 }
 
 /** Telefone lembrado para este nome ('' se não houver). */
 export function telefoneDe(nome: string, cadastro: readonly Eletricista[]): string {
-  const n = nome.trim().toLocaleUpperCase('pt-BR');
-  return n ? (cadastro.find((e) => e.nome.toLocaleUpperCase('pt-BR') === n)?.telefone ?? '') : '';
+  const n = maiusculas(nome);
+  return n ? (cadastro.find((e) => maiusculas(e.nome) === n)?.telefone ?? '') : '';
 }
 
 

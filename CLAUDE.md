@@ -38,7 +38,7 @@ pnpm municipios <pasta>               # regenera src/municipios-dados.ts dos CSV
 - **Dados da Folha** (só no hub, `kit-campo/turno`): equipe sempre; horário, viatura (FROTA), bodycams e nomes dos
   eletricistas (que decidem Solo/Dupla) só com a Folha 1.4.33 em diante (`cabecalho`, opcional no contrato). Cada campo
   guarda em `daFolha` o que veio dela: só recebe valor novo se estiver vazio ou ainda igual ao que veio (o digitado à mão fica).
-- Eletricistas: uma lista só (`escolhaComOutro` em `src/tela.ts`) com os nomes da Folha e "Outro (digitar)" no fim, que
+- Eletricistas: uma lista só (`escolhaComOutro` em `src/tela.ts`, sobre a `listaComOutro` do kit) com os nomes da Folha e "Outro (digitar)" no fim, que
   abre o campo de texto; valor que não está na lista volta com "Outro" e o campo aberto. Sem tela de cadastro (pedido do
   dono): os dados vêm da Folha ou são digitados. O telefone digitado fica lembrado por nome (`eletricistas` no estado, os
   30 mais recentes, `lembrarTelefone`; a Folha não guarda telefone) e volta quando o nome volta. O PDA é sempre digitado.
