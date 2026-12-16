@@ -22,7 +22,7 @@
   },
   "packageManager": "pnpm@11.9.0",
   "dependencies": {
-    "kit-campo": "file:vendor/kit-campo-1.0.9.tgz",
+    "kit-campo": "file:vendor/kit-campo-1.0.11.tgz",
     "lucide": "^1.76.0"
   },
   "devDependencies": {

@@ -1,7 +1,8 @@
+import { formatarTelefone } from 'kit-campo/texto';
 import { montar } from 'kit-campo/esquema';
 import type { TurnoCompartilhado } from 'kit-campo/turno';
 import { describe, expect, it } from 'vitest';
-import { type Apresentacao, apresentacaoVazia, checklistsDoDia, ESTADO, faltas, formatarTelefone, lembrarTelefone, receberDaFolha, telefoneDe, textoApresentacao } from '../../src/apresentacao';
+import { type Apresentacao, apresentacaoVazia, checklistsDoDia, ESTADO, faltas, lembrarTelefone, receberDaFolha, telefoneDe, textoApresentacao } from '../../src/apresentacao';
 
 const cheia = (mudar: Partial<Apresentacao> = {}): Apresentacao => ({
   ...apresentacaoVazia(),

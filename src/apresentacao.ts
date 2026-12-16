@@ -143,11 +143,6 @@ export const ESTADO: Esquema<Estado> = {
 
 // --- Regras --------------------------------------------------------------------------------------------------------
 
-/** AAAA-MM-DD no fuso do aparelho. */
-export function hojeISO(agora = new Date()): string {
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${agora.getFullYear()}-${p(agora.getMonth() + 1)}-${p(agora.getDate())}`;
-}
 
 /** Checklists marcados em outro dia abrem desmarcados (são de cada turno). */
 export function checklistsDoDia(f: Apresentacao, hoje: string): Apresentacao {
@@ -212,13 +207,6 @@ export function telefoneDe(nome: string, cadastro: readonly Eletricista[]): stri
   return n ? (cadastro.find((e) => e.nome.toLocaleUpperCase('pt-BR') === n)?.telefone ?? '') : '';
 }
 
-/** "(69) 9 9999-9999" com 11 dígitos, "(69) 9999-9999" com 10; outro tamanho fica como foi digitado. */
-export function formatarTelefone(t: string): string {
-  const d = t.replace(/\D/g, '');
-  if (d.length === 11) return `(${d.slice(0, 2)}) ${d[2]} ${d.slice(3, 7)}-${d.slice(7)}`;
-  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
-  return t.trim();
-}
 
 /** Campos sem os quais o texto não sai, na ordem da tela. */
 export type Falta = 'horaInicio' | 'horaFim' | 'equipe' | 'nome1' | 'nome2';

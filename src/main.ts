@@ -1,3 +1,4 @@
+import { hojeISO } from 'kit-campo/texto';
 import { byId } from 'kit-campo/dom';
 import { lerEspelho } from 'kit-campo/espelho';
 import { novoId } from 'kit-campo/id';
@@ -5,7 +6,7 @@ import { iniciar } from 'kit-campo/iniciar';
 import { criarPersistencia } from 'kit-campo/persistir';
 import { prenderVoltar } from 'kit-campo/voltar';
 import { lerTurno } from 'kit-campo/turno';
-import { checklistsDoDia, hojeISO, lembrarTelefone, receberDaFolha } from './apresentacao';
+import { checklistsDoDia, lembrarTelefone, receberDaFolha } from './apresentacao';
 import { armazem, STORAGE_KEY } from './storage';
 import { apresentacaoScreen } from './tela';
 

@@ -1,25 +1,13 @@
+import { formatarTelefone, hojeISO } from 'kit-campo/texto';
 import { CheckCircle2, Circle, ClipboardCheck, Clock, Crosshair, LoaderCircle, MessageSquareText, Users } from 'lucide';
 import { acoesTexto } from 'kit-campo/acoes';
 import { compartilharTexto } from 'kit-campo/compartilhar';
 import { copiarTexto } from 'kit-campo/copiar';
-import { btn, BTN_CHOICE, byId, h, icon, inputAttrs, marcarEscolha, marcarFaltando, PAINEL, secao } from 'kit-campo/dom';
-import { showToast } from 'kit-campo/feedback';
+import { btn, BTN_CHOICE, BTN_CHOICE_VARIAS, byId, h, icon, inputAttrs, marcarEscolha, PAINEL, secao, substituirQuandoEscondido } from 'kit-campo/dom';
+import { avisarFaltando, showToast } from 'kit-campo/feedback';
 import { androidBridge } from 'kit-campo/platform';
-import {
-  type Apresentacao,
-  type Checklist,
-  CHECKLISTS,
-  type Eletricista,
-  type Falta,
-  faltas,
-  formatarTelefone,
-  hojeISO,
-  telefoneDe,
-  textoApresentacao,
-  type Veiculo,
-  VEICULOS,
-} from './apresentacao';
-import { ErroDeConfiguracao, pegarPosicao } from './gps';
+import { type Apresentacao, type Checklist, CHECKLISTS, type Eletricista, type Falta, faltas, telefoneDe, textoApresentacao, type Veiculo, VEICULOS } from './apresentacao';
+import { ErroDeConfiguracao, pegarPosicao } from 'kit-campo/gps';
 
 export interface TelaProps {
   inicial: Apresentacao;
@@ -62,7 +50,6 @@ interface Escolha {
   outro: HTMLInputElement;
   telefone: HTMLInputElement;
   /** O que marcar quando falta: a lista, ou o campo do Outro se ele estiver aberto. */
-  campoVisivel: () => HTMLElement;
 }
 
 export function apresentacaoScreen(p: TelaProps): HTMLElement {
@@ -149,7 +136,8 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
       mudou();
     });
     atualizar();
-    return { lista, outro, telefone: tel, campoVisivel: () => (outro.classList.contains('hidden') ? lista : outro) };
+    substituirQuandoEscondido(outro, lista); // faltando com o campo escondido: a lista fica vermelha
+    return { lista, outro, telefone: tel };
   }
 
   // --- Solo / Dupla ----------------------------------------------------------------------------------------------
@@ -189,7 +177,6 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
   };
   grupo2.append(blocoEletricista(2));
 
-
   // --- Localidade pelo GPS ----------------------------------------------------------------------------------------
 
   const localidade = campo('localidade', 'localidade', { placeholder: 'Cidade-UF' });
@@ -207,7 +194,7 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
     botaoGps.setAttribute('aria-busy', 'true');
     showToast('Procurando a posição pelo GPS...', 'info');
     try {
-      const [{ lat, lon }, { municipioMaisProximo, rotuloMunicipio }] = await Promise.all([pegarPosicao(busca.signal), import('./localidade')]);
+      const [{ lat, lon }, { municipioMaisProximo, rotuloMunicipio }] = await Promise.all([pegarPosicao(busca.signal, { precisaoBoa: 1000, maximumAge: 5 * 60_000, oQueDigitar: 'a localidade' }), import('./localidade')]);
       const m = municipioMaisProximo(lat, lon);
       if (!m) {
         showToast('Não encontrei um município perto desta posição: digite a localidade.', 'warning');
@@ -250,9 +237,9 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
   // --- Checklists: escolhas do kit (marcado/desmarcado), sem caixa nativa -------------------------------------------
 
   const checklists = (Object.keys(CHECKLISTS) as Checklist[]).map((c) => {
-    const b = h('button', { type: 'button', id: `check-${c}`, class: `${BTN_CHOICE} w-full min-h-12 px-4 text-sm justify-start`, onClick: () => marcar(!f[c]) });
+    const b = h('button', { type: 'button', id: `check-${c}`, class: `${BTN_CHOICE_VARIAS} w-full min-h-12 px-4 text-sm justify-start`, onClick: () => marcar(!f[c]) });
     const desenhar = () => {
-      b.replaceChildren(icon(f[c] ? CheckCircle2 : Circle, 'w-5 h-5 shrink-0'), `📝 ${CHECKLISTS[c]}`, h('span', { class: 'ml-auto' }, f[c] ? 'FEITO' : ''));
+      b.replaceChildren(icon(f[c] ? CheckCircle2 : Circle, 'icone-marcado w-5 h-5 shrink-0'), `📝 ${CHECKLISTS[c]}`, h('span', { class: 'ml-auto' }, f[c] ? 'FEITO' : ''));
       marcarEscolha(b, f[c]);
     };
     function marcar(on: boolean): void {
@@ -275,15 +262,11 @@ export function apresentacaoScreen(p: TelaProps): HTMLElement {
   // --- Ações ------------------------------------------------------------------------------------------------------
 
   const campoDaFalta = (k: Falta): HTMLElement =>
-    k === 'nome1' || k === 'nome2' ? eletricistas[k === 'nome1' ? 0 : 1]!.campoVisivel() : byId({ horaInicio: 'hora-inicio', horaFim: 'hora-fim', equipe: 'equipe' }[k]);
+    k === 'nome1' || k === 'nome2' ? eletricistas[k === 'nome1' ? 0 : 1]!.outro : byId({ horaInicio: 'hora-inicio', horaFim: 'hora-fim', equipe: 'equipe' }[k]);
 
   function validar(): boolean {
     const falta = faltas(f);
-    if (!falta.length) return true;
-    for (const k of falta) marcarFaltando(campoDaFalta(k));
-    campoDaFalta(falta[0]!).scrollIntoView({ behavior: 'smooth', block: 'center' });
-    showToast(`Preencha: ${falta.map((k) => ROTULO_FALTA[k]).join(', ')}.`, 'warning');
-    return false;
+    return avisarFaltando(falta.map(campoDaFalta), `Preencha: ${falta.map((k) => ROTULO_FALTA[k]).join(', ')}.`);
   }
 
   setDupla(f.dupla);
